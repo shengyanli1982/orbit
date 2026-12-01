@@ -31,76 +31,76 @@ func (r *errReader) Read(p []byte) (int, error) {
 }
 
 func TestGenerateRequestBody(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with a sample body
+	// 创建一个带示例请求体的请求
 	requestBody := []byte("test body")
 	request := httptest.NewRequest(http.MethodPost, "/test", bytes.NewBuffer(requestBody))
 	context.Request = request
 
-	// Repeat read the request body 100 times
+	// 重复读取请求体 100 次
 	for range 100 {
-		// Call the GenerateRequestBody function
+		// 调用 GenerateRequestBody 函数
 		body, err := GenerateRequestBody(context)
 
-		// Assert that there is no error
+		// 断言没有错误
 		assert.NoError(t, err)
 
-		// Assert that the returned body matches the original request body
+		// 断言返回的请求体与原始请求体一致
 		assert.Equal(t, requestBody, body)
 	}
 
-	// Assert that the request body has been replaced with the buffer
+	// 断言请求体已被替换为缓冲区内容
 	bufferedBody, _ := io.ReadAll(context.Request.Body)
 	assert.Equal(t, requestBody, bufferedBody)
 }
 
 func TestParseRequestBodyJSON(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with a sample body
+	// 创建一个带示例请求体的请求
 	requestBody := []byte(`{"test": "body"}`)
 	request := httptest.NewRequest(http.MethodPost, "/test", bytes.NewBuffer(requestBody))
 	request.Header.Set("Content-Type", binding.MIMEJSON)
 	context.Request = request
 
-	// Call the ParseRequestBody function
-	var value interface{}
+	// 调用 ParseRequestBody 函数
+	var value any
 	err := ParseRequestBody(context, &value, false)
 
-	// Assert that there is no error
+	// 断言没有错误
 	assert.NoError(t, err)
 	assert.NotNil(t, value)
 
-	// Assert that the returned body matches the original request body
-	assert.Equal(t, map[string]interface{}{"test": "body"}, value)
+	// 断言返回的请求体与原始请求体一致
+	assert.Equal(t, map[string]any{"test": "body"}, value)
 }
 
 func TestParseRequestBodyYAML(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with a sample body
+	// 创建一个带示例请求体的请求
 	requestBody := []byte("test: body")
 	request := httptest.NewRequest(http.MethodPost, "/test", bytes.NewBuffer(requestBody))
 	request.Header.Set("Content-Type", binding.MIMEYAML)
 	context.Request = request
 
-	// Call the ParseRequestBody function
-	var value interface{}
+	// 调用 ParseRequestBody 函数
+	var value any
 	err := ParseRequestBody(context, &value, false)
 
-	// Assert that there is no error
+	// 断言没有错误
 	assert.NoError(t, err)
 	assert.NotNil(t, value)
 
-	// Assert that the returned body matches the original request body
-	assert.Equal(t, map[string]interface{}{"test": "body"}, value)
+	// 断言返回的请求体与原始请求体一致
+	assert.Equal(t, map[string]any{"test": "body"}, value)
 }
 
 type testXmlStruct struct {
@@ -109,25 +109,25 @@ type testXmlStruct struct {
 }
 
 func TestParseRequestBodyXML(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with a sample body
+	// 创建一个带示例请求体的请求
 	requestBody := []byte(`<block><test>body</test></block>`)
 	request := httptest.NewRequest(http.MethodPost, "/test", bytes.NewBuffer(requestBody))
 	request.Header.Set("Content-Type", binding.MIMEXML)
 	context.Request = request
 
-	// Call the ParseRequestBody function
+	// 调用 ParseRequestBody 函数
 	var value testXmlStruct
 	err := ParseRequestBody(context, &value, false)
 
-	// Assert that there is no error
+	// 断言没有错误
 	assert.NoError(t, err)
 	assert.NotNil(t, value)
 
-	// Assert that the returned body matches the original request body
+	// 断言返回的请求体与原始请求体一致
 	assert.Equal(t, testXmlStruct{XMLName: xml.Name{Space: "", Local: "block"}, Test: "body"}, value)
 }
 
@@ -136,114 +136,114 @@ type testFormStruct struct {
 }
 
 func TestParseRequestBodyForm(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with a sample body
+	// 创建一个带示例请求体的请求
 	requestBody := []byte("test=body")
 	request := httptest.NewRequest(http.MethodPost, "/test", bytes.NewBuffer(requestBody))
 	request.Header.Set("Content-Type", binding.MIMEPOSTForm)
 	context.Request = request
 
-	// Call the ParseRequestBody function
+	// 调用 ParseRequestBody 函数
 	var value testFormStruct
 	err := ParseRequestBody(context, &value, false)
 
-	// Assert that there is no error
+	// 断言没有错误
 	assert.NoError(t, err)
 	assert.NotNil(t, value)
 
-	// Assert that the returned body matches the original request body
+	// 断言返回的请求体与原始请求体一致
 	assert.Equal(t, testFormStruct{Test: "body"}, value)
 }
 
 func TestParseRequestBodyProtoBuf(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with a sample body
+	// 创建一个带示例请求体的请求
 	requestBody := []byte{0x0A, 0x04, 0x74, 0x65, 0x73, 0x74}
 	request := httptest.NewRequest(http.MethodPost, "/test", bytes.NewBuffer(requestBody))
 	request.Header.Set("Content-Type", binding.MIMEPROTOBUF)
 	context.Request = request
 
-	// Call the ParseRequestBody function
+	// 调用 ParseRequestBody 函数
 	var value TestProtoBufStruct
 	err := ParseRequestBody(context, &value, false)
 
-	// Assert that there is no error
+	// 断言没有错误
 	assert.NoError(t, err)
 	assert.NotNil(t, &value)
 
-	// Assert that the returned body matches the original request body
+	// 断言返回的请求体与原始请求体一致
 	assert.Equal(t, "test", value.Test)
 }
 
 func TestParseRequestBodyInvalidContentType(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with a sample body
+	// 创建一个带示例请求体的请求
 	requestBody := []byte("test body")
 	request := httptest.NewRequest(http.MethodPost, "/test", bytes.NewBuffer(requestBody))
 	request.Header.Set("Content-Type", "invalid")
 	context.Request = request
 
-	// Call the ParseRequestBody function
-	var value interface{}
+	// 调用 ParseRequestBody 函数
+	var value any
 	err := ParseRequestBody(context, &value, false)
 
-	// Assert that there is no error
+	// 断言没有错误
 	assert.NoError(t, err)
 	assert.Nil(t, value)
 }
 
 func TestParseRequestBodyEmptyBody(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with an empty body
+	// 创建一个空请求体的请求
 	request := httptest.NewRequest(http.MethodPost, "/test", nil)
 	context.Request = request
 
-	// Call the ParseRequestBody function with emptyRequestBodyContent set to true
-	var value interface{}
+	// 调用 ParseRequestBody 函数，并将 emptyRequestBodyContent 设为 true
+	var value any
 	err := ParseRequestBody(context, &value, true)
 
-	// Assert that there is no error
+	// 断言没有错误
 	assert.Equal(t, err, ErrorContentTypeIsEmpty)
 
-	// Assert that the request body has been replaced with the buffer
+	// 断言请求体已被替换为缓冲区内容
 	bufferedBody, _ := io.ReadAll(context.Request.Body)
 	assert.Equal(t, []byte{}, bufferedBody)
 }
 
 func TestGenerateRequestPath(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// Create a request with an empty body
+	// 创建一个空请求体的请求
 	request := httptest.NewRequest(http.MethodPost, "/test", nil)
 	context.Request = request
 
-	// Call the GenerateRequestPath function
+	// 调用 GenerateRequestPath 函数
 	path := GenerateRequestPath(context)
 
-	// Assert that the returned path matches the expected path
+	// 断言返回的路径与预期路径一致
 	assert.Equal(t, "/test", path)
 
-	// Set the request URL path with a query string
+	// 为请求 URL 设置查询字符串
 	context.Request.URL.RawQuery = "param=value"
 
-	// Call the GenerateRequestPath function
+	// 调用 GenerateRequestPath 函数
 	path = GenerateRequestPath(context)
 
-	// Assert that the returned path matches the expected path with the query string
+	// 断言返回的路径与带查询字符串的预期路径一致
 	assert.Equal(t, "/test?param=value", path)
 }
 
@@ -279,13 +279,13 @@ func TestStringFilterFlags(t *testing.T) {
 }
 
 func TestCalcRequestSize(t *testing.T) {
-	// Create a new request
+	// 创建一个新的请求
 	request, _ := http.NewRequest(http.MethodGet, "/ping", nil)
 
-	// Calculate the request size
+	// 计算请求大小
 	size := CalcRequestSize(request)
 
-	// Assert that the size is correct
+	// 断言大小正确
 	assert.Equal(t, int64(16), size)
 }
 

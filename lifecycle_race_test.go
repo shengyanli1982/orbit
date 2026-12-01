@@ -52,7 +52,7 @@ func waitServerReady(tb testing.TB, endpoint string) {
 // 两个调用都返回后，引擎必须处于终态且端口不再被残留的监听器占用。
 func TestEngineConcurrentRunStopStress(t *testing.T) {
 	const iterations = 60
-	for i := 0; i < iterations; i++ {
+	for i := range iterations {
 		port := getFreePort(t)
 		engine := NewEngine(NewConfig().WithRelease().WithPort(port), NewOptions())
 		require.NoError(t, engine.initErr)
@@ -89,20 +89,20 @@ func TestEngineConcurrentRunStopStress(t *testing.T) {
 // 注册的 state 检查与 append 必须和 Run 的迭代互斥（check-then-act 原子化）。
 func TestEngineConcurrentRegisterDuringRun(t *testing.T) {
 	const iterations = 40
-	for i := 0; i < iterations; i++ {
+	for i := range iterations {
 		engine := NewEngine(NewConfig().WithRelease().WithPort(getFreePort(t)), NewOptions())
 		require.NoError(t, engine.initErr)
 
 		start := make(chan struct{})
 		var wg sync.WaitGroup
-		for j := 0; j < 4; j++ {
+		for j := range 4 {
 			wg.Add(1)
-			go func(j int) {
+			go func() {
 				defer wg.Done()
 				<-start
 				engine.RegisterService(&pathService{path: fmt.Sprintf("/svc-%d", j)})
 				engine.RegisterMiddleware(func(c *gin.Context) { c.Next() })
-			}(j)
+			}()
 		}
 		wg.Add(1)
 		go func() {

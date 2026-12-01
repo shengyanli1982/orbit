@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -107,9 +108,9 @@ func (e *Engine) initGinEngine(options *Options) error {
 	e.root = &e.ginSvr.RouterGroup
 
 	e.ginSvr.ForwardedByClientIP = options.forwardByClientIp
-	e.ginSvr.RemoteIPHeaders = cloneStringSlice(e.config.RemoteIPHeaders)
+	e.ginSvr.RemoteIPHeaders = slices.Clone(e.config.RemoteIPHeaders)
 	if options.forwardByClientIp {
-		if err := e.ginSvr.SetTrustedProxies(cloneStringSlice(e.config.TrustedProxies)); err != nil {
+		if err := e.ginSvr.SetTrustedProxies(slices.Clone(e.config.TrustedProxies)); err != nil {
 			return fmt.Errorf("failed to set trusted proxies %v: %w", e.config.TrustedProxies, err)
 		}
 	}
@@ -247,7 +248,7 @@ func (e *Engine) startHTTPServer(svr *http.Server) {
 	defer e.wg.Done()
 	svr.SetKeepAlivesEnabled(true)
 	e.config.logger.Info("http server is ready", "address", e.endpoint)
-	if err := svr.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := svr.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		e.config.logger.Error(err, "failed to start http server", "address", e.endpoint)
 		e.runErrMu.Lock()
 		e.runErr = err

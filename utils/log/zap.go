@@ -75,13 +75,6 @@ func NewZapLogger(ws zapcore.WriteSyncer, isRelease bool, opts ...zap.Option) *Z
 	return &ZapLogger{l: l, rl: &rl, sul: l.Sugar(), sl: zap.NewStdLog(l)}
 }
 
-// 根据运行模式创建合适的 ZapLogger 实例的便利函数
-// release 模式：输出 Info 级别以上的日志
-// debug 模式：输出 Debug 级别以上的日志
-func NewZapLoggerWithMode(ws zapcore.WriteSyncer, isReleaseMode bool, opts ...zap.Option) *ZapLogger {
-	return NewZapLogger(ws, isReleaseMode, opts...)
-}
-
 // WithLogCaller 返回控制是否为日志附加调用者信息（caller 字段）的 zap 选项。
 //
 // NewZapLogger 默认附加 caller（与历史行为一致）；传入 WithLogCaller(false)

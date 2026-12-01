@@ -17,7 +17,6 @@ func TestSkipResources(t *testing.T) {
 		expected bool
 	}{
 		// 测试精确匹配路径
-		// Test exact match paths
 		{
 			name:     "exact match - prometheus metrics",
 			path:     com.PromMetricURLPath,
@@ -30,7 +29,6 @@ func TestSkipResources(t *testing.T) {
 		},
 
 		// 测试前缀匹配路径（需满足路径边界：前缀本身或 前缀+"/" 子树）
-		// Test prefix match paths (path boundary required: prefix itself or prefix+"/" subtree)
 		{
 			name:     "prefix match - swagger with suffix",
 			path:     com.SwaggerURLPath + "/index.html",
@@ -53,7 +51,6 @@ func TestSkipResources(t *testing.T) {
 		},
 
 		// 测试不匹配的路径
-		// Test non-matching paths
 		{
 			name:     "no match - random path",
 			path:     "/api/v1/users",

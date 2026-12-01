@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -51,7 +52,7 @@ func CalcRequestSize(request *http.Request) int64 {
 		for name, values := range headers {
 			headerSize += len(name)
 			for _, value := range values {
-				headerSize += len(value) + 2 // 2 for ": " separator
+				headerSize += len(value) + 2 // 2 为 ": " 分隔符的长度
 			}
 		}
 		size += int64(headerSize)
@@ -80,12 +81,9 @@ func CanRecordContextBody(header http.Header) bool {
 	}
 
 	// 使用 strings.HasPrefix 进行更快的前缀匹配
-	for _, ct := range contentTypes {
-		if strings.HasPrefix(contentType, ct) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(contentTypes, func(ct string) bool {
+		return strings.HasPrefix(contentType, ct)
+	})
 }
 
 // 生成请求路径
@@ -140,7 +138,7 @@ func GenerateRequestBody(context *gin.Context) ([]byte, error) {
 }
 
 // 解析请求体
-func ParseRequestBody(context *gin.Context, value interface{}, emptyRequestBodyContent bool) error {
+func ParseRequestBody(context *gin.Context, value any, emptyRequestBodyContent bool) error {
 	// 快速参数验证
 	if value == nil {
 		return ErrorValueIsNil

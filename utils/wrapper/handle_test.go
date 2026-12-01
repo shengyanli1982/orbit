@@ -10,65 +10,65 @@ import (
 )
 
 func TestWrapHandlerFuncToGin(t *testing.T) {
-	// Create a test Gin router
+	// 创建一个用于测试的 Gin 路由器
 	router := gin.Default()
 
-	// Create a test HTTP request
+	// 创建一个用于测试的 HTTP 请求
 	req, _ := http.NewRequest("GET", "/test", nil)
 
-	// Create a test HTTP response recorder
+	// 创建一个用于测试的 HTTP 响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Create a test handler function
+	// 创建一个用于测试的处理函数
 	handlerFunc := func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
 	}
 
-	// Wrap the handler function to Gin handler function
+	// 将处理函数包装为 Gin 处理函数
 	ginHandlerFunc := WrapHandlerFuncToGin(handlerFunc)
 
-	// Set the Gin handler function to the router
+	// 将 Gin 处理函数注册到路由器
 	router.GET("/test", ginHandlerFunc)
 
-	// Perform the test request
+	// 执行测试请求
 	router.ServeHTTP(recorder, req)
 
-	// Assert the response status code
+	// 断言响应状态码
 	assert.Equal(t, http.StatusOK, recorder.Code)
 
-	// Assert the response body
+	// 断言响应体
 	assert.Equal(t, "OK", recorder.Body.String())
 }
 
 func TestWrapHandlerToGin(t *testing.T) {
-	// Create a test Gin router
+	// 创建一个用于测试的 Gin 路由器
 	router := gin.Default()
 
-	// Create a test HTTP request
+	// 创建一个用于测试的 HTTP 请求
 	req, _ := http.NewRequest("GET", "/test", nil)
 
-	// Create a test HTTP response recorder
+	// 创建一个用于测试的 HTTP 响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Create a test handler
+	// 创建一个用于测试的处理器
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
 	})
 
-	// Wrap the handler to Gin handler function
+	// 将处理器包装为 Gin 处理函数
 	ginHandlerFunc := WrapHandlerToGin(handler)
 
-	// Set the Gin handler function to the router
+	// 将 Gin 处理函数注册到路由器
 	router.GET("/test", ginHandlerFunc)
 
-	// Perform the test request
+	// 执行测试请求
 	router.ServeHTTP(recorder, req)
 
-	// Assert the response status code
+	// 断言响应状态码
 	assert.Equal(t, http.StatusOK, recorder.Code)
 
-	// Assert the response body
+	// 断言响应体
 	assert.Equal(t, "OK", recorder.Body.String())
 }

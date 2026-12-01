@@ -151,7 +151,7 @@ func BenchmarkMemoryAllocation(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 
-	for range b.N {
+	for b.Loop() {
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, req)
 	}
@@ -184,8 +184,8 @@ func TestConcurrentSafety(t *testing.T) {
 	wg.Add(goroutines)
 
 	// 启动多个goroutine并发访问
-	for g := range goroutines {
-		go func(id int) {
+	for range goroutines {
+		go func() {
 			defer wg.Done()
 			for i := range iterations {
 				path := fmt.Sprintf("/api/endpoint_%d", i%20)
@@ -193,7 +193,7 @@ func TestConcurrentSafety(t *testing.T) {
 				resp := httptest.NewRecorder()
 				router.ServeHTTP(resp, req)
 			}
-		}(g)
+		}()
 	}
 
 	wg.Wait()

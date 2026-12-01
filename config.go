@@ -1,6 +1,7 @@
 package orbit
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -42,7 +43,7 @@ type Config struct {
 	HttpReadHeaderTimeout uint32               `json:"httpReadHeaderTimeout,omitempty" yaml:"httpReadHeaderTimeout,omitempty"` // HTTP读取头部超时时间
 	HttpIdleTimeout       uint32               `json:"httpIdleTimeout,omitempty" yaml:"httpIdleTimeout,omitempty"`             // HTTP空闲超时时间
 	MaxHeaderBytes        uint32               `json:"maxHeaderBytes,omitempty" yaml:"maxHeaderBytes,omitempty"`               // HTTP最大头部字节数
-	ShutdownTimeout       uint32               `json:"shutdownTimeout,omitempty" yaml:"shutdownTimeout,omitempty"`              // 优雅关闭超时时间（毫秒）
+	ShutdownTimeout       uint32               `json:"shutdownTimeout,omitempty" yaml:"shutdownTimeout,omitempty"`             // 优雅关闭超时时间（毫秒）
 	TrustedProxies        []string             `json:"trustedProxies,omitempty" yaml:"trustedProxies,omitempty"`               // 可信代理CIDR列表
 	RemoteIPHeaders       []string             `json:"remoteIPHeaders,omitempty" yaml:"remoteIPHeaders,omitempty"`             // 真实客户端IP解析头
 	CORSPolicy            *com.CORSPolicy      `json:"corsPolicy,omitempty" yaml:"corsPolicy,omitempty"`                       // CORS 策略（nil 表示使用默认策略）
@@ -64,8 +65,8 @@ func NewConfig() *Config {
 		HttpIdleTimeout:       defaultIdleTimeout,
 		MaxHeaderBytes:        uint32(defaultMaxHeaderBytes),
 		ShutdownTimeout:       uint32(com.DefaultShutdownTimeoutSeconds * 1000),
-		TrustedProxies:        cloneStringSlice(defaultTrustedProxies),
-		RemoteIPHeaders:       cloneStringSlice(defaultRemoteIPHeaders),
+		TrustedProxies:        slices.Clone(defaultTrustedProxies),
+		RemoteIPHeaders:       slices.Clone(defaultRemoteIPHeaders),
 		CORSPolicy:            cloneCORSPolicyPtr(&defaultCORSPolicy),
 		logger:                &com.DefaultLogrLogger,
 		accessLogEventFunc:    log.DefaultAccessEventFunc,
@@ -136,13 +137,13 @@ func (c *Config) WithShutdownTimeout(timeout uint32) *Config {
 
 // 设置信任的代理CIDR列表
 func (c *Config) WithTrustedProxies(proxies []string) *Config {
-	c.TrustedProxies = cloneStringSlice(proxies)
+	c.TrustedProxies = slices.Clone(proxies)
 	return c
 }
 
 // 设置用于解析真实客户端IP的HTTP头部列表
 func (c *Config) WithRemoteIPHeaders(headers []string) *Config {
-	c.RemoteIPHeaders = cloneStringSlice(headers)
+	c.RemoteIPHeaders = slices.Clone(headers)
 	return c
 }
 
@@ -221,14 +222,14 @@ func isConfigValid(conf *Config) *Config {
 		conf.ShutdownTimeout = defaultConf.ShutdownTimeout
 	}
 	if conf.TrustedProxies == nil {
-		conf.TrustedProxies = cloneStringSlice(defaultConf.TrustedProxies)
+		conf.TrustedProxies = slices.Clone(defaultConf.TrustedProxies)
 	} else {
-		conf.TrustedProxies = cloneStringSlice(conf.TrustedProxies)
+		conf.TrustedProxies = slices.Clone(conf.TrustedProxies)
 	}
 	if conf.RemoteIPHeaders == nil {
-		conf.RemoteIPHeaders = cloneStringSlice(defaultConf.RemoteIPHeaders)
+		conf.RemoteIPHeaders = slices.Clone(defaultConf.RemoteIPHeaders)
 	} else {
-		conf.RemoteIPHeaders = cloneStringSlice(conf.RemoteIPHeaders)
+		conf.RemoteIPHeaders = slices.Clone(conf.RemoteIPHeaders)
 	}
 	conf.CORSPolicy = normalizeCORSPolicy(conf.CORSPolicy, defaultConf.CORSPolicy)
 
@@ -251,25 +252,13 @@ func isConfigValid(conf *Config) *Config {
 	return conf
 }
 
-// cloneStringSlice 复制字符串切片
-// 返回一个独立的副本，避免共享引用
-func cloneStringSlice(values []string) []string {
-	if values == nil {
-		return nil
-	}
-
-	result := make([]string, len(values))
-	copy(result, values)
-	return result
-}
-
 // cloneCORSPolicy 复制 CORS 策略结构体
 // 返回一个独立的副本，避免共享引用
 func cloneCORSPolicy(policy com.CORSPolicy) com.CORSPolicy {
-	policy.AllowedOrigins = cloneStringSlice(policy.AllowedOrigins)
-	policy.AllowedMethods = cloneStringSlice(policy.AllowedMethods)
-	policy.AllowedHeaders = cloneStringSlice(policy.AllowedHeaders)
-	policy.ExposeHeaders = cloneStringSlice(policy.ExposeHeaders)
+	policy.AllowedOrigins = slices.Clone(policy.AllowedOrigins)
+	policy.AllowedMethods = slices.Clone(policy.AllowedMethods)
+	policy.AllowedHeaders = slices.Clone(policy.AllowedHeaders)
+	policy.ExposeHeaders = slices.Clone(policy.ExposeHeaders)
 	return policy
 }
 

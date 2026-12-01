@@ -34,122 +34,122 @@ func (s *clientIPService) RegisterGroup(g *gin.RouterGroup) {
 }
 
 func TestNewEngine(t *testing.T) {
-	// Create a new Config
+	// 创建新的 Config
 	config := &Config{
 		Address:     "localhost",
 		Port:        8080,
 		ReleaseMode: true,
 	}
 
-	// Create a new Options
+	// 创建新的 Options
 	options := NewOptions()
 
-	// Call the NewEngine function
+	// 调用 NewEngine 函数
 	engine := NewEngine(config, options)
 
-	// Run the engine
+	// 启动引擎
 	engine.Run()
 	defer engine.Stop()
 
-	// Assert that the engine is not nil
+	// 断言引擎不为 nil
 	assert.NotNil(t, engine)
 
-	// Assert that the engine's running field is true (使用 IsRunning() 方法)
+	// 断言引擎的 running 字段为 true（使用 IsRunning() 方法）
 	assert.True(t, engine.IsRunning())
 
-	// Assert that the engine's endpoint matches the expected value
+	// 断言引擎的监听地址与预期值一致
 	assert.Equal(t, "localhost:8080", engine.endpoint)
 
-	// Assert that the engine's config matches the expected value
+	// 断言引擎的配置与预期值一致
 	assert.Equal(t, config, engine.config)
 
-	// Assert that the engine's opts matches the expected value
+	// 断言引擎的选项与预期值一致
 	assert.Equal(t, options, engine.opts)
 
-	// Assert that the engine's handlers slice is empty
+	// 断言引擎的 handlers 切片为空
 	assert.Empty(t, engine.handlers)
 
-	// Assert that the engine's services slice is empty
+	// 断言引擎的 services 切片为空
 	assert.Empty(t, engine.services)
 
-	// Assert that the engine's ctx is not nil
+	// 断言引擎的 ctx 不为 nil
 	assert.NotNil(t, engine.ctx)
 
-	// Assert that the engine's cancel is not nil
+	// 断言引擎的 cancel 不为 nil
 	assert.NotNil(t, engine.cancel)
 
-	// Assert that the engine's ginSvr is not nil
+	// 断言引擎的 ginSvr 不为 nil
 	assert.NotNil(t, engine.ginSvr)
 
-	// Assert that the engine's root is not nil
+	// 断言引擎的 root 不为 nil
 	assert.NotNil(t, engine.root)
 }
 
 func TestNewEngineNoRoute(t *testing.T) {
-	// Create a new Config
+	// 创建新的 Config
 	config := &Config{
 		Address:     "localhost",
 		Port:        8080,
 		ReleaseMode: true,
 	}
 
-	// Create a new Options
+	// 创建新的 Options
 	options := NewOptions()
 
-	// Call the NewEngine function
+	// 调用 NewEngine 函数
 	engine := NewEngine(config, options)
 
-	// Run the engine
+	// 启动引擎
 	engine.Run()
 	defer engine.Stop()
 
-	// Create a new HTTP request
+	// 创建新的 HTTP 请求
 	req, _ := http.NewRequest(http.MethodGet, "/not-found", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	engine.ginSvr.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 404
+	// 断言响应状态码为 404
 	assert.Equal(t, http.StatusNotFound, recorder.Code)
 
-	// Assert that the response body matches the expected value
+	// 断言响应体与预期值一致
 	assert.Equal(t, "[404] http request route mismatch, method: GET, path: /not-found", recorder.Body.String())
 }
 
 func TestNewEngineNoMethod(t *testing.T) {
-	// Create a new Config
+	// 创建新的 Config
 	config := &Config{
 		Address:     "localhost",
 		Port:        8080,
 		ReleaseMode: true,
 	}
 
-	// Create a new Options
+	// 创建新的 Options
 	options := NewOptions()
 
-	// Call the NewEngine function
+	// 调用 NewEngine 函数
 	engine := NewEngine(config, options)
 
-	// Run the engine
+	// 启动引擎
 	engine.Run()
 	defer engine.Stop()
 
-	// Create a new HTTP request
+	// 创建新的 HTTP 请求
 	req, _ := http.NewRequest(http.MethodPost, "/ping", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	engine.ginSvr.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 405
+	// 断言响应状态码为 405
 	assert.Equal(t, http.StatusMethodNotAllowed, recorder.Code)
 
-	// Assert that the response body matches the expected value
+	// 断言响应体与预期值一致
 	assert.Equal(t, "[405] http request method not allowed, method: POST, path: /ping", recorder.Body.String())
 }
 
@@ -202,36 +202,36 @@ func TestEngineNoRouteAndNoMethodBodies(t *testing.T) {
 }
 
 func TestNewEngineHealthCheck(t *testing.T) {
-	// Create a new Config
+	// 创建新的 Config
 	config := &Config{
 		Address:     "localhost",
 		Port:        8080,
 		ReleaseMode: true,
 	}
 
-	// Create a new Options
+	// 创建新的 Options
 	options := NewOptions()
 
-	// Call the NewEngine function
+	// 调用 NewEngine 函数
 	engine := NewEngine(config, options)
 
-	// Run the engine
+	// 启动引擎
 	engine.Run()
 	defer engine.Stop()
 
-	// Create a new HTTP request
+	// 创建新的 HTTP 请求
 	req, _ := http.NewRequest(http.MethodGet, com.HealthCheckURLPath, nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	engine.ginSvr.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 200
+	// 断言响应状态码为 200
 	assert.Equal(t, http.StatusOK, recorder.Code)
 
-	// Assert that the response body matches the expected value
+	// 断言响应体与预期值一致
 	assert.Equal(t, com.RequestOK, recorder.Body.String())
 }
 
@@ -273,48 +273,48 @@ func TestEngineCorsPolicyCanAllowAllOrigins(t *testing.T) {
 }
 
 func TestRegisterMiddleware(t *testing.T) {
-	// Create a new Config
+	// 创建新的 Config
 	config := &Config{
 		Address:     "localhost",
 		Port:        8080,
 		ReleaseMode: true,
 	}
 
-	// Create a new Options
+	// 创建新的 Options
 	options := NewOptions()
 
-	// Call the NewEngine function
+	// 调用 NewEngine 函数
 	engine := NewEngine(config, options)
 
-	// Create a new middleware handler
+	// 创建新的中间件处理函数
 	middlewareHandler := func(c *gin.Context) {
 		c.Next()
 		c.String(http.StatusOK, "middleware")
 	}
 
-	// Register the middleware handler
+	// 注册中间件处理函数
 	engine.RegisterMiddleware(middlewareHandler)
 
-	// Run the engine
+	// 启动引擎
 	engine.RegisterService(&emptyBodyService{})
 
-	// Run the engine
+	// 启动引擎
 	engine.Run()
 	defer engine.Stop()
 
-	// Create a new HTTP request
+	// 创建新的 HTTP 请求
 	req, _ := http.NewRequest(http.MethodGet, "/empty", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	engine.ginSvr.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 200
+	// 断言响应状态码为 200
 	assert.Equal(t, http.StatusOK, recorder.Code)
 
-	// Assert that the response body matches the expected value
+	// 断言响应体与预期值一致
 	assert.Equal(t, "middleware", recorder.Body.String())
 }
 
@@ -500,7 +500,7 @@ func TestEngineConcurrentRunSingleWinner(t *testing.T) {
 	const workers = 10
 	start := make(chan struct{})
 	var runWG sync.WaitGroup
-	for i := 0; i < workers; i++ {
+	for range workers {
 		runWG.Add(1)
 		go func() {
 			defer runWG.Done()

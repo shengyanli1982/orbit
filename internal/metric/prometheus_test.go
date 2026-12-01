@@ -31,25 +31,25 @@ func TestServerMetricsHandlerFunc(t *testing.T) {
 	metrics := NewServerMetrics(registry)
 	logger := zapr.NewLogger(zap.NewExample())
 
-	// Create a test router
+	// 创建测试路由
 	router := gin.New()
 	router.Use(metrics.HandlerFunc(&logger))
 
-	// Define a test route
+	// 定义测试路由
 	router.GET("/test", func(c *gin.Context) {
 		c.String(http.StatusOK, "Test response")
 	})
 
-	// Create a test request
+	// 创建测试请求
 	req, _ := http.NewRequest("GET", "/test", nil)
 	resp := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	router.ServeHTTP(resp, req)
 
 	m := &dto.Metric{}
 
-	// Assert the metrics
+	// 断言指标
 	_ = metrics.requestCount.WithLabelValues("GET", "/test", "200").Write(m)
 	assert.Equal(t, 1, int(m.Counter.GetValue()))
 	g := &dto.Metric{}
@@ -124,11 +124,11 @@ func TestServerMetricsPathNormalization(t *testing.T) {
 	metrics := NewServerMetrics(registry)
 	logger := zapr.NewLogger(zap.NewExample())
 
-	// Create a test router
+	// 创建测试路由
 	router := gin.New()
 	router.Use(metrics.HandlerFunc(&logger))
 
-	// Define test routes with parameters
+	// 定义带参数的测试路由
 	router.GET("/users/:id", func(c *gin.Context) {
 		c.String(http.StatusOK, "User response")
 	})
@@ -137,25 +137,25 @@ func TestServerMetricsPathNormalization(t *testing.T) {
 	})
 
 	t.Run("Registered route uses route template", func(t *testing.T) {
-		// Make request to parametrized route
+		// 向带参数的路由发起请求
 		req, _ := http.NewRequest("GET", "/users/123", nil)
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, req)
 
 		m := &dto.Metric{}
-		// Should use route template /users/:id, not /users/123
+		// 应使用路由模板 /users/:id 而非 /users/123
 		_ = metrics.requestCount.WithLabelValues("GET", "/users/:id", "200").Write(m)
 		assert.Equal(t, 1, int(m.Counter.GetValue()), "Should track route template")
 	})
 
 	t.Run("Unregistered route returns unmatched", func(t *testing.T) {
-		// Make request to unregistered route
+		// 向未注册的路由发起请求
 		req, _ := http.NewRequest("GET", "/nonexistent", nil)
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, req)
 
 		m := &dto.Metric{}
-		// Should use "unmatched" for unregistered routes
+		// 未注册路由应使用 "unmatched" 标签
 		_ = metrics.requestCount.WithLabelValues("GET", "unmatched", "404").Write(m)
 		assert.Equal(t, 1, int(m.Counter.GetValue()), "Should use unmatched label")
 	})
@@ -166,11 +166,11 @@ func TestSetPathNormalizer(t *testing.T) {
 	metrics := NewServerMetrics(registry)
 	logger := zapr.NewLogger(zap.NewExample())
 
-	// Set custom path normalizer
+	// 设置自定义路径规范化函数
 	metrics.SetPathNormalizer(func(c *gin.Context) string {
 		path := c.FullPath()
 		if path == "" {
-			// Custom logic: differentiate 404 from other unmatched
+			// 自定义逻辑：区分 404 与其他未匹配路由
 			if c.Writer.Status() == 404 {
 				return "not_found"
 			}
@@ -179,7 +179,7 @@ func TestSetPathNormalizer(t *testing.T) {
 		return path
 	})
 
-	// Create a test router
+	// 创建测试路由
 	router := gin.New()
 	router.Use(metrics.HandlerFunc(&logger))
 
@@ -188,13 +188,13 @@ func TestSetPathNormalizer(t *testing.T) {
 	})
 
 	t.Run("Custom normalizer is used", func(t *testing.T) {
-		// Make request to unregistered route (404)
+		// 向未注册的路由发起请求（404）
 		req, _ := http.NewRequest("GET", "/custom", nil)
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, req)
 
 		m := &dto.Metric{}
-		// Should use custom "not_found" label
+		// 应使用自定义 "not_found" 标签
 		_ = metrics.requestCount.WithLabelValues("GET", "not_found", "404").Write(m)
 		assert.Equal(t, 1, int(m.Counter.GetValue()), "Should use custom normalizer")
 	})

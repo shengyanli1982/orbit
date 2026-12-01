@@ -82,13 +82,6 @@ func NewLogrLogger(w io.Writer, isRelease bool) *LogrLogger {
 	}
 }
 
-// 根据运行模式创建合适的 LogrLogger 实例的便利函数
-// release 模式：降低详细程度，只输出 Info 级别以上的日志 (verbosity=0)
-// debug 模式：提高详细程度，输出更多调试信息 (verbosity=2)
-func NewLogrLoggerWithMode(w io.Writer, isReleaseMode bool) *LogrLogger {
-	return NewLogrLogger(w, isReleaseMode)
-}
-
 // 返回 logr.Logger 的指针
 func (k *LogrLogger) GetLogrLogger() *logr.Logger {
 	return &k.l

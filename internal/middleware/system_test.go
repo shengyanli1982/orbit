@@ -19,30 +19,30 @@ import (
 )
 
 func TestCors(t *testing.T) {
-	// Create a new Gin router
+	// 创建一个新的 gin 引擎
 	router := gin.New()
 
-	// Create a test handler
+	// 创建测试处理器
 	handler := func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "OK"})
 	}
 
-	// Add the Cors middleware to the router
+	// 向路由添加 Cors 中间件
 	router.Use(Cors())
 
-	// Add the test handler to the router
+	// 向路由注册测试处理器
 	router.GET("/test", handler)
 
-	// Create a test request
+	// 创建测试请求
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	router.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 200
+	// 断言响应状态码为 200
 	assert.Equal(t, http.StatusOK, recorder.Code)
 
 	header := recorder.Header()
@@ -392,90 +392,90 @@ func TestFormatDurationMs(t *testing.T) {
 }
 
 func TestAccessLogger(t *testing.T) {
-	// Create a new Gin router
+	// 创建一个新的 gin 引擎
 	router := gin.New()
 
-	// Create a test handler
+	// 创建测试处理器
 	handler := func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "OK"})
 	}
 
-	// Create a test logger
+	// 创建测试 logger
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 	logger := log.NewZapLogger(zapcore.AddSync(buff), false).GetLogrLogger()
 
-	// Create a test log event function
+	// 创建测试日志事件函数
 	logEventFunc := func(logger *logr.Logger, event *log.LogEvent) {
 		logger.Info(event.Message)
 	}
 
-	// Add the AccessLogger middleware to the router
+	// 向路由添加 AccessLogger 中间件
 	router.Use(AccessLogger(logger, logEventFunc, true))
 
-	// Add the test handler to the router
+	// 向路由注册测试处理器
 	router.GET("/test", handler)
 
-	// Create a test request
+	// 创建测试请求
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	router.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 200
+	// 断言响应状态码为 200
 	assert.Equal(t, http.StatusOK, recorder.Code)
 	assert.Equal(t, "{\"message\":\"OK\"}", recorder.Body.String())
 
-	// Print the log buffer
+	// 打印日志缓冲区内容
 	fmt.Println(buff.String())
 
-	// Assert that the log buffer contains the expected message
+	// 断言日志缓冲区包含期望的消息
 	assert.Contains(t, buff.String(), "http server access log", "buffer should contain the message")
 }
 
 func TestLogrAccessLogger(t *testing.T) {
-	// Create a new Gin router
+	// 创建一个新的 gin 引擎
 	router := gin.New()
 
-	// Create a test handler
+	// 创建测试处理器
 	handler := func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "OK"})
 	}
 
-	// Create a test logger
+	// 创建测试 logger
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 	logger := log.NewLogrLogger(buff, false).GetLogrLogger()
 
-	// Create a test log event function
+	// 创建测试日志事件函数
 	logEventFunc := func(logger *logr.Logger, event *log.LogEvent) {
 		logger.Info(event.Message, "code", event.Code, "method", event.Method, "path", event.Path)
 	}
 
-	// Add the AccessLogger middleware to the router
+	// 向路由添加 AccessLogger 中间件
 	router.Use(AccessLogger(logger, logEventFunc, true))
 
-	// Add the test handler to the router
+	// 向路由注册测试处理器
 	router.GET("/test", handler)
 
-	// Create a test request
+	// 创建测试请求
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	router.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 200
+	// 断言响应状态码为 200
 	assert.Equal(t, http.StatusOK, recorder.Code)
 	assert.Equal(t, "{\"message\":\"OK\"}", recorder.Body.String())
 
-	// Print the log buffer
+	// 打印日志缓冲区内容
 	fmt.Println(buff.String())
 
-	// Assert that the log buffer contains the expected message
+	// 断言日志缓冲区包含期望的消息
 	assert.Contains(t, buff.String(), "http server access log", "buffer should contain the message")
 }
 
@@ -548,80 +548,80 @@ func TestAccessLogger_RequestIDReadAfterNext(t *testing.T) {
 }
 
 func TestRecovery(t *testing.T) {
-	// Create a new Gin router
+	// 创建一个新的 gin 引擎
 	router := gin.New()
 
-	// Create a test handler
+	// 创建测试处理器
 	handler := func(c *gin.Context) {
 		panic("test panic")
 	}
 
-	// Create a test logger
+	// 创建测试 logger
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 	logger := log.NewZapLogger(zapcore.AddSync(buff), false).GetLogrLogger()
 
-	// Add the Recovery middleware to the router
+	// 向路由添加 Recovery 中间件
 	router.Use(Recovery(logger, log.DefaultRecoveryEventFunc, true))
 
-	// Add the test handler to the router
+	// 向路由注册测试处理器
 	router.GET("/test", handler)
 
-	// Create a test request
+	// 创建测试请求
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	router.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 500
+	// 断言响应状态码为 500
 	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 	assert.Equal(t, "[500] http server internal error, method: GET, path: /test", recorder.Body.String())
 
-	// Print the log buffer
+	// 打印日志缓冲区内容
 	fmt.Println(buff.String())
 
-	// Assert that the log buffer contains the expected message
+	// 断言日志缓冲区包含期望的消息
 	assert.Contains(t, buff.String(), "http server recovery from panic", "buffer should contain the message")
 }
 
 func TestLogrRecovery(t *testing.T) {
-	// Create a new Gin router
+	// 创建一个新的 gin 引擎
 	router := gin.New()
 
-	// Create a test handler
+	// 创建测试处理器
 	handler := func(c *gin.Context) {
 		panic("test panic")
 	}
 
-	// Create a test logger
+	// 创建测试 logger
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 	logger := log.NewLogrLogger(buff, false).GetLogrLogger()
 
-	// Add the Recovery middleware to the router
+	// 向路由添加 Recovery 中间件
 	router.Use(Recovery(logger, log.DefaultRecoveryEventFunc, true))
 
-	// Add the test handler to the router
+	// 向路由注册测试处理器
 	router.GET("/test", handler)
 
-	// Create a test request
+	// 创建测试请求
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
 
-	// Create a test response recorder
+	// 创建测试响应记录器
 	recorder := httptest.NewRecorder()
 
-	// Perform the request
+	// 执行请求
 	router.ServeHTTP(recorder, req)
 
-	// Assert that the response status code is 500
+	// 断言响应状态码为 500
 	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 	assert.Equal(t, "[500] http server internal error, method: GET, path: /test", recorder.Body.String())
 
-	// Print the log buffer
+	// 打印日志缓冲区内容
 	fmt.Println(buff.String())
 
-	// Assert that the log buffer contains the expected message
+	// 断言日志缓冲区包含期望的消息
 	assert.Contains(t, buff.String(), "http server recovery from panic", "buffer should contain the message")
 }
 

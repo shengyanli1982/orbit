@@ -232,10 +232,7 @@ func (m *ServerMetrics) Reset() {
 	m.requestLatencies.Reset() // 重置请求延迟直方图
 	m.requestLatency.Reset()   // 重置请求延迟仪表盘
 	// 清空标签缓存，避免中间件继续命中已脱离 vector 的孤儿子对象
-	m.cache.Range(func(key, _ any) bool {
-		m.cache.Delete(key)
-		return true
-	})
+	m.cache.Clear()
 }
 
 // SetPathNormalizer 设置自定义的路径规范化函数（包内部扩展点）。
@@ -279,12 +276,13 @@ func (m *ServerMetrics) HandlerFunc(logger *logr.Logger) gin.HandlerFunc {
 		key := metricCacheKey{method: method, path: path, status: status}
 		cached, ok := m.cache.Load(key)
 		if !ok {
-			cached = &cachedMetric{
+			// LoadOrStore 原子完成"检查+存储"：并发首 miss 窗口下，
+			// 后到者复用先到者实例，cache 条目不会被后写覆盖
+			cached, _ = m.cache.LoadOrStore(key, &cachedMetric{
 				counter:  m.requestCount.WithLabelValues(method, path, status),
 				observer: m.requestLatencies.WithLabelValues(method, path, status),
 				gauge:    m.requestLatency.WithLabelValues(method, path, status),
-			}
-			m.cache.Store(key, cached)
+			})
 		}
 		cm := cached.(*cachedMetric)
 		cm.counter.Inc()

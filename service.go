@@ -38,16 +38,13 @@ func pprofService(group *gin.RouterGroup, logger *logr.Logger) {
 		return
 	}
 
-	// 创建一个 pprof 子路由组，避免重复的路径前缀
-	pprofGroup := group
-
 	// 统一注册所有 GET 处理器
 	for path, handler := range pprofHandlers {
-		pprofGroup.GET(path, wrapPprofHandler(handler, logger))
+		group.GET(path, wrapPprofHandler(handler, logger))
 	}
 
 	// 单独注册 POST 处理器
-	pprofGroup.POST("/symbol", wrapPprofHandler(pprof.Symbol, logger))
+	group.POST("/symbol", wrapPprofHandler(pprof.Symbol, logger))
 }
 
 // wrapPprofHandler 包装 pprof 处理器并清除该连接的写截止时间。

@@ -79,9 +79,9 @@ func TestResponseBodyWriter_Flush(t *testing.T) {
 
 	w.Flush()
 
-	// Flush should not write duplicate payload to the underlying writer.
+	// Flush 不应向底层 writer 重复写入数据
 	assert.Empty(t, mock.written)
-	// Keep buffer unchanged for later response body inspection.
+	// 缓冲区保持不变，供后续检查响应体内容
 	assert.Equal(t, testData, buf.String())
 }
 
@@ -91,8 +91,7 @@ func BenchmarkResponseBodyWriter_Write(b *testing.B) {
 	w := NewResponseBodyWriter(mock, buf)
 	data := []byte("test data")
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		_, _ = w.Write(data)
 	}
 }
@@ -103,8 +102,7 @@ func BenchmarkResponseBodyWriter_WriteString(b *testing.B) {
 	w := NewResponseBodyWriter(mock, buf)
 	data := "test data"
 
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		_, _ = w.WriteString(data)
 	}
 }
