@@ -16,7 +16,7 @@ func NewLogEventPool() *LogEventPool {
 	return &LogEventPool{
 		// 创建一个新的 sync.Pool，用于复用 LogEvent 对象
 		eventPool: &sync.Pool{
-			New: func() interface{} {
+			New: func() any {
 				return &log.LogEvent{}
 			},
 		},

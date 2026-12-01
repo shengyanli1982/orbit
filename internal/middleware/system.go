@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,8 +29,8 @@ func formatDurationMs(ns int64) string {
 	return string(b)
 }
 
-// Pre-computed canonical CORS header keys (already in textproto canonical form)
-// to avoid CanonicalMIMEHeaderKey allocations on every request.
+// 预计算的规范化 CORS 头键名（已是 textproto 规范形式），
+// 避免每次请求触发 CanonicalMIMEHeaderKey 分配
 const (
 	corsHeaderAllowOrigin      = "Access-Control-Allow-Origin"
 	corsHeaderAllowMethods     = "Access-Control-Allow-Methods"
@@ -40,8 +41,8 @@ const (
 	corsHeaderVary             = "Vary"
 )
 
-// Pre-computed static header value slices shared across all requests.
-// Safe for concurrent read: the CORS middleware only sets (never adds to) these keys.
+// 预计算的静态头值切片，所有请求共享。
+// 并发读安全：CORS 中间件对这些键只做设置（从不追加）
 var (
 	corsAllowOriginAll = []string{"*"}
 	corsVaryOrigin     = []string{"Origin"}
@@ -110,7 +111,7 @@ func CorsWithPolicy(policy com.CORSPolicy) gin.HandlerFunc {
 			return
 		}
 
-		// Write headers directly to the map to bypass CanonicalMIMEHeaderKey allocations.
+		// 直接向 map 写入响应头，绕过 CanonicalMIMEHeaderKey 分配
 		h := context.Writer.Header()
 
 		// 快路径已保证此处 origin 非空，无需重复判断
@@ -120,7 +121,7 @@ func CorsWithPolicy(policy com.CORSPolicy) gin.HandlerFunc {
 			h[corsHeaderAllowOrigin] = []string{origin}
 			h[corsHeaderVary] = corsVaryOrigin
 		} else {
-			// Keep behavior explicit for disallowed origins: no CORS headers returned.
+			// 对不允许的 origin 保持行为显式：不返回任何 CORS 头。
 			// 预检返回 403（对齐 gin-contrib/cors），避免服务端观测为"成功 204"
 			// 而浏览器侧表现为 CORS 失败的口径错位
 			if context.Request.Method == "OPTIONS" {
@@ -158,12 +159,9 @@ func CorsWithPolicy(policy com.CORSPolicy) gin.HandlerFunc {
 // isOriginAllowed 检查给定的 origin 是否在允许的列表中
 // 支持通配符 "*" 匹配所有来源
 func isOriginAllowed(origin string, allowed []string) bool {
-	for _, item := range allowed {
-		if item == "*" || item == origin {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(allowed, func(item string) bool {
+		return item == "*" || item == origin
+	})
 }
 
 // 返回一个用于记录访问日志的 Gin 中间件

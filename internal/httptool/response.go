@@ -22,7 +22,7 @@ type ResponseBodyWriter struct {
 }
 
 var responseBodyWriterPool = sync.Pool{
-	New: func() interface{} {
+	New: func() any {
 		return &ResponseBodyWriter{}
 	},
 }

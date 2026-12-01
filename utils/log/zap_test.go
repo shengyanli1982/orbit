@@ -10,34 +10,34 @@ import (
 )
 
 func TestGetZapLogger(t *testing.T) {
-	// Create a new buffer
+	// 创建一个新的缓冲区
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 
-	// Create a new logger
+	// 创建一个新的日志记录器
 	logger := NewZapLogger(zapcore.AddSync(buff), false)
 	zapLogger := logger.GetZapLogger()
 
-	// Assert that the logger is not nil
+	// 断言日志记录器不为 nil
 	assert.NotNil(t, zapLogger, "zapLogger should not be nil")
 	assert.Equal(t, zapLogger.Core().Enabled(zap.DebugLevel), true, "zapLogger should be at Debug level")
 
-	// Log a message
+	// 记录一条消息
 	zapLogger.Debug("test message")
 	assert.Contains(t, buff.String(), "test message", "buffer should contain the message")
 }
 
 func TestGetZapSugaredLogger(t *testing.T) {
-	// Create a new buffer
+	// 创建一个新的缓冲区
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 
-	// Create a new logger
+	// 创建一个新的日志记录器
 	logger := NewZapLogger(zapcore.AddSync(buff), false)
 	sugaredLogger := logger.GetZapSugaredLogger()
 
-	// Assert that the logger is not nil
+	// 断言日志记录器不为 nil
 	assert.NotNil(t, sugaredLogger, "sugaredLogger should not be nil")
 
-	// Log a message
+	// 记录一条消息
 	sugaredLogger.Debug("test message")
 	assert.Contains(t, buff.String(), "test message", "buffer should contain the message")
 }
@@ -69,17 +69,17 @@ func TestNewZapLoggerWithLogCallerDisabled(t *testing.T) {
 }
 
 func TestGetZapStdLogger(t *testing.T) {
-	// Create a new buffer
+	// 创建一个新的缓冲区
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 
-	// Create a new logger
+	// 创建一个新的日志记录器
 	logger := NewZapLogger(zapcore.AddSync(buff), false)
 	stdLogger := logger.GetStandardLogger()
 
-	// Assert that the logger is not nil
+	// 断言日志记录器不为 nil
 	assert.NotNil(t, stdLogger, "stdLogger should not be nil")
 
-	// Log a message
+	// 记录一条消息
 	stdLogger.Print("test message")
 	assert.Contains(t, buff.String(), "test message", "buffer should contain the message")
 }

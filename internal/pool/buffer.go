@@ -38,8 +38,8 @@ type BufferPool struct {
 
 // 创建一个新的 BufferPool 实例
 func NewBufferPool(initSize uint32) *BufferPool {
-	// 参数校验：如果初始大小小于等于0，使用默认初始大小
-	if initSize <= 0 {
+	// 参数校验：如果初始大小为0，使用默认初始大小
+	if initSize == 0 {
 		initSize = DefaultInitSize
 	}
 
@@ -52,7 +52,7 @@ func NewBufferPool(initSize uint32) *BufferPool {
 
 	bp := &BufferPool{
 		pool: sync.Pool{
-			New: func() interface{} {
+			New: func() any {
 				// 创建一个新的 buffer，初始容量为 initSize
 				return bytes.NewBuffer(make([]byte, 0, initSize))
 			},
@@ -84,14 +84,4 @@ func (p *BufferPool) Put(buf *bytes.Buffer) {
 	// 重置并放回池中
 	buf.Reset()
 	p.pool.Put(buf)
-}
-
-// 返回当前池的最大容量限制
-func (p *BufferPool) GetMaxCapacity() uint32 {
-	return p.maxCapacity
-}
-
-// 返回当前池的初始缓冲区大小
-func (p *BufferPool) GetInitSize() uint32 {
-	return p.initSize
 }

@@ -11,82 +11,82 @@ import (
 )
 
 func TestGenerateResponseBody(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
 	t.Run("NonEmptyResponseBodyBuffer", func(t *testing.T) {
-		// Create a response body buffer with some content
+		// 创建一个带内容的响应体缓冲区
 		respBodyBuffer := bytes.NewBuffer([]byte("Hello, World!"))
 
-		// Set the response body buffer in the context
+		// 在上下文中设置响应体缓冲区
 		context.Set(com.ResponseBodyBufferKey, respBodyBuffer)
 
-		// Call the GenerateResponseBody function
+		// 调用 GenerateResponseBody 函数
 		body, err := GenerateResponseBody(context)
 
-		// Check if the error is nil
+		// 检查错误是否为 nil
 		assert.Nil(t, err)
 
-		// Check if the body is as expected
+		// 检查响应体是否符合预期
 		expectedBody := []byte("Hello, World!")
 		assert.Equal(t, expectedBody, body)
 	})
 }
 
 func TestGenerateResponseBodyEmpty(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
 	t.Run("EmptyResponseBodyBuffer", func(t *testing.T) {
-		// Set an empty response body buffer in the context
+		// 在上下文中设置一个空的响应体缓冲区
 		context.Set(com.ResponseBodyBufferKey, bytes.NewBuffer([]byte{}))
 
-		// Call the GenerateResponseBody function
+		// 调用 GenerateResponseBody 函数
 		body, err := GenerateResponseBody(context)
 
-		// Check if the error is as expected
+		// 检查错误是否符合预期
 		assert.Equal(t, ErrorResponseBodyBufferEmpty, err)
 
-		// Check if the body is nil
+		// 检查响应体是否为 nil
 		assert.Nil(t, body)
 	})
 }
 
 func TestGenerateResponseBodyBufferNotFound(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
 	t.Run("ResponseBodyBufferNotFound", func(t *testing.T) {
-		// Call the GenerateResponseBody function without setting the response body buffer in the context
+		// 不在上下文中设置响应体缓冲区，直接调用 GenerateResponseBody 函数
 		body, err := GenerateResponseBody(context)
 
-		// Check if the error is as expected
+		// 检查错误是否符合预期
 		assert.Equal(t, ErrorResponseBodyBufferNotFound, err)
 
-		// Check if the body is nil
+		// 检查响应体是否为 nil
 		assert.Nil(t, body)
 	})
 }
 
 func TestGenerateResponseBodyWrongBufferType(t *testing.T) {
-	// Create a new Gin context
+	// 创建一个新的 Gin 上下文
 	gin.SetMode(gin.TestMode)
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 
 	t.Run("ResponseBodyBufferWrongType", func(t *testing.T) {
-		// Set a value of the wrong type as the response body buffer in the context
+		// 在上下文中设置一个类型错误的值作为响应体缓冲区
 		context.Set(com.ResponseBodyBufferKey, "not a buffer")
 
-		// Call the GenerateResponseBody function
+		// 调用 GenerateResponseBody 函数
 		body, err := GenerateResponseBody(context)
 
-		// Check if the error is as expected
+		// 检查错误是否符合预期
 		assert.Equal(t, ErrorResponseBodyBufferNotFound, err)
 
-		// Check if the body is nil
+		// 检查响应体是否为 nil
 		assert.Nil(t, body)
 	})
 }

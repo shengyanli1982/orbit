@@ -13,6 +13,6 @@ func NewErrorLog(l *logr.Logger) *ErrorLog {
 }
 
 // 实现了 Prometheus 客户端所需的错误日志接口
-func (e *ErrorLog) Println(v ...interface{}) {
+func (e *ErrorLog) Println(v ...any) {
 	(*e.l).Info("prometheus metric error", v)
 }
