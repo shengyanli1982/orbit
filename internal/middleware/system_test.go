@@ -450,7 +450,7 @@ func TestLogrAccessLogger(t *testing.T) {
 
 	// 创建测试 logger
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
-	logger := log.NewLogrLogger(buff, false).GetLogrLogger()
+	logger := log.NewKlogLogger(buff, false).GetLogrLogger()
 
 	// 创建测试日志事件函数
 	logEventFunc := func(logger *logr.Logger, event *log.LogEvent) {
@@ -601,7 +601,7 @@ func TestLogrRecovery(t *testing.T) {
 
 	// 创建测试 logger
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
-	logger := log.NewLogrLogger(buff, false).GetLogrLogger()
+	logger := log.NewKlogLogger(buff, false).GetLogrLogger()
 
 	// 向路由添加 Recovery 中间件
 	router.Use(Recovery(logger, log.DefaultRecoveryEventFunc, true))

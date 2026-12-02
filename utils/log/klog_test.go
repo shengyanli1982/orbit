@@ -12,7 +12,7 @@ func TestGetLogrLogger(t *testing.T) {
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 
 	// 创建一个新的日志记录器
-	logger := NewLogrLogger(buff, false)
+	logger := NewKlogLogger(buff, false)
 	logrLogger := logger.GetLogrLogger()
 
 	// 断言日志记录器不为 nil
@@ -28,7 +28,7 @@ func TestGetLogrStdLogger(t *testing.T) {
 	buff := bytes.NewBuffer(make([]byte, 0, 1024))
 
 	// 创建一个新的日志记录器
-	logger := NewLogrLogger(buff, false)
+	logger := NewKlogLogger(buff, false)
 	stdLogger := logger.GetStandardLogger()
 
 	// 断言日志记录器不为 nil

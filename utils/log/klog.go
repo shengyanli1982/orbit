@@ -48,9 +48,9 @@ func initKlogFlags(isRelease bool) {
 	})
 }
 
-// 包装了 logr.Logger 和标准日志记录器
-type LogrLogger struct {
-	l  logr.Logger // logr 日志记录器
+// 包装了 klog.Logger 和标准日志记录器
+type KlogLogger struct {
+	rl logr.Logger // klog 日志记录器
 	sl *log.Logger // 标准日志记录器
 }
 
@@ -60,7 +60,7 @@ type LogrLogger struct {
 // 即后创建的 LogrLogger 将接管整个进程的 klog 输出；isRelease 决定的全局
 // verbosity 也仅以首个调用者为准（见 initKlogFlags）。多实例/多模式并存时
 // 只有最后设置的输出与最先设置的 verbosity 生效。
-func NewLogrLogger(w io.Writer, isRelease bool) *LogrLogger {
+func NewKlogLogger(w io.Writer, isRelease bool) *KlogLogger {
 	// 初始化 klog 标志
 	initKlogFlags(isRelease)
 
@@ -73,21 +73,21 @@ func NewLogrLogger(w io.Writer, isRelease bool) *LogrLogger {
 	klog.ClearLogger() // 清除现有的日志记录器
 
 	// 创建新的 klog 记录器
-	l := klog.NewKlogr()
+	rl := klog.NewKlogr()
 
 	// 返回包装了 logr 和标准日志记录器的实例
-	return &LogrLogger{
-		l:  l,
-		sl: ilog.NewStandardLoggerFromLogr(&l),
+	return &KlogLogger{
+		rl: rl,
+		sl: ilog.NewStandardLoggerFromLogr(&rl),
 	}
 }
 
 // 返回 logr.Logger 的指针
-func (k *LogrLogger) GetLogrLogger() *logr.Logger {
-	return &k.l
+func (k *KlogLogger) GetLogrLogger() *logr.Logger {
+	return &k.rl
 }
 
 // 返回标准日志记录器的指针
-func (k *LogrLogger) GetStandardLogger() *log.Logger {
+func (k *KlogLogger) GetStandardLogger() *log.Logger {
 	return k.sl
 }
