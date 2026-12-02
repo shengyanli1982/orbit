@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
@@ -109,4 +110,67 @@ func TestRecovery_SkipsNonRecordableContentType(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 	assert.Empty(t, gotReqBody, "recovery event must skip bodies whose content type fails CanRecordContextBody")
+}
+
+// TestAccessLogger_RecordsEventOnHandlerPanic 验证 P2-4：handler panic 时 access log
+// 不得缺失——日志逻辑在 defer 中执行，捕获 panic 后记录事件（Code=500）再重抛，
+// 交还上层 Recovery 兜底。同时验证 Recovery 事件不回归（含 panic 现场）与 500 响应。
+func TestAccessLogger_RecordsEventOnHandlerPanic(t *testing.T) {
+	router := gin.New()
+	logger := logr.Discard()
+
+	var (
+		accessLogged   bool
+		accessCode     int
+		accessStatus   string
+		accessLatency  string
+		recoveryLogged bool
+		recoveryCode   int
+		recoveryErrMsg string
+		recoveryStack  string
+	)
+	logEventFunc := func(_ *logr.Logger, event *log.LogEvent) {
+		switch event.Message {
+		case "http server access log":
+			accessLogged = true
+			accessCode = event.Code
+			accessStatus = event.Status
+			accessLatency = event.Latency
+		case "http server recovery from panic":
+			recoveryLogged = true
+			recoveryCode = event.Code
+			if event.Error != nil {
+				recoveryErrMsg = event.Error.Error()
+			}
+			recoveryStack = event.ErrorStack
+		}
+	}
+
+	// 中间件链与真实注册顺序一致：Recovery 在前（外层），AccessLogger 在后
+	router.Use(Recovery(&logger, logEventFunc, false))
+	router.Use(AccessLogger(router, &logger, logEventFunc, false, true))
+	router.GET("/panic", func(c *gin.Context) {
+		time.Sleep(2 * time.Millisecond) // 保证 latency 非零
+		panic("boom")
+	})
+
+	req, _ := http.NewRequest(http.MethodGet, "/panic", nil)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+
+	// access log 事件被记录，panic 分支 Code=500、Latency 非零
+	assert.True(t, accessLogged, "access log event must be recorded when handler panics")
+	assert.Equal(t, http.StatusInternalServerError, accessCode)
+	assert.Equal(t, http.StatusText(http.StatusInternalServerError), accessStatus)
+	assert.NotEmpty(t, accessLatency)
+	assert.NotEqual(t, "0ms", accessLatency, "access log latency must be non-zero")
+
+	// Recovery 事件同样记录，且仍含 panic 现场（重抛未中断原始 panic 传播）
+	assert.True(t, recoveryLogged, "recovery event must still be recorded after rethrow")
+	assert.Equal(t, http.StatusInternalServerError, recoveryCode)
+	assert.Equal(t, "boom", recoveryErrMsg)
+	assert.NotEmpty(t, recoveryStack, "recovery event must retain the panic stack")
+
+	// panic 传播被 Recovery 兜底，HTTP 响应 500
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }

@@ -315,6 +315,34 @@ func hasMetricFamily(registry *prometheus.Registry, name string) bool {
 	return false
 }
 
+// stubRegisterer 是仅用于测试的 prometheus.Registerer 实现，
+// 刻意不以 *prometheus.Registry 为底层类型，用于触发 NewConfig 的类型断言路径。
+type stubRegisterer struct{}
+
+func (stubRegisterer) Register(prometheus.Collector) error  { return nil }
+func (stubRegisterer) MustRegister(...prometheus.Collector) {}
+func (stubRegisterer) Unregister(prometheus.Collector) bool { return true }
+
+// TestNewConfigFallbackRegistryWhenDefaultRegistererReplaced 验证 P1-1：
+// prometheus.DefaultRegisterer 被宿主替换为非 *prometheus.Registry 的自定义
+// Registerer 实现时，NewConfig 不得因硬类型断言 panic，应回退为独立新建的
+// Registry（非 nil，且与替换前的全局默认注册表不是同一实例）。
+func TestNewConfigFallbackRegistryWhenDefaultRegistererReplaced(t *testing.T) {
+	original := prometheus.DefaultRegisterer
+	prometheus.DefaultRegisterer = stubRegisterer{}
+	t.Cleanup(func() {
+		prometheus.DefaultRegisterer = original
+	})
+
+	var config *Config
+	require.NotPanics(t, func() {
+		config = NewConfig()
+	})
+	require.NotNil(t, config)
+	require.NotNil(t, config.prometheusRegistry)
+	assert.NotSame(t, original, config.prometheusRegistry)
+}
+
 func TestMetricSharedRegistryAcrossEngines(t *testing.T) {
 	registry := prometheus.NewRegistry()
 

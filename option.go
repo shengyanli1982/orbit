@@ -11,6 +11,7 @@ type Options struct {
 	forwardByClientIp bool // 启用客户端 IP 转发
 	recReqBody        bool // 启用请求体记录
 	recRespBody       bool // 启用响应体记录
+	disableReqLogger  bool // 关闭请求日志记录器注入（默认注入保持现状）
 }
 
 // NewOptions 创建一个新的 Options 实例
@@ -69,6 +70,15 @@ func (o *Options) EnableRecordRequestBody() *Options {
 // EnableRecordResponseBody 启用响应体记录
 func (o *Options) EnableRecordResponseBody() *Options {
 	o.recRespBody = true
+	return o
+}
+
+// DisableRequestLoggerInjection 关闭 AccessLogger 向请求上下文注入请求日志
+// 记录器（默认注入保持现状）。关闭后 handler 内 GetLoggerFromContext 回退
+// DefaultLogrLogger，适用于不依赖请求级 logger 的部署——省去 gin 每请求为
+// context.Set 重建 Keys map 的分配
+func (o *Options) DisableRequestLoggerInjection() *Options {
+	o.disableReqLogger = true
 	return o
 }
 

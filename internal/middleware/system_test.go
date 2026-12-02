@@ -2,17 +2,21 @@ package middleware
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	com "github.com/shengyanli1982/orbit/common"
+	"github.com/shengyanli1982/orbit/utils/httptool"
 	"github.com/shengyanli1982/orbit/utils/log"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/zap/zapcore"
@@ -410,7 +414,7 @@ func TestAccessLogger(t *testing.T) {
 	}
 
 	// 向路由添加 AccessLogger 中间件
-	router.Use(AccessLogger(logger, logEventFunc, true))
+	router.Use(AccessLogger(router, logger, logEventFunc, true, true))
 
 	// 向路由注册测试处理器
 	router.GET("/test", handler)
@@ -454,7 +458,7 @@ func TestLogrAccessLogger(t *testing.T) {
 	}
 
 	// 向路由添加 AccessLogger 中间件
-	router.Use(AccessLogger(logger, logEventFunc, true))
+	router.Use(AccessLogger(router, logger, logEventFunc, true, true))
 
 	// 向路由注册测试处理器
 	router.GET("/test", handler)
@@ -495,7 +499,7 @@ func TestAccessLoggerSkipsInternalResources(t *testing.T) {
 		logger.Info(event.Message, "path", event.Path)
 	}
 
-	router.Use(AccessLogger(logger, logEventFunc, true))
+	router.Use(AccessLogger(router, logger, logEventFunc, true, true))
 	router.GET(com.HealthCheckURLPath, handler)
 	router.GET("/test", handler)
 
@@ -525,7 +529,7 @@ func TestAccessLogger_RequestIDReadAfterNext(t *testing.T) {
 	logger := logr.Discard()
 
 	router := gin.New()
-	router.Use(AccessLogger(&logger, logEventFunc, false))
+	router.Use(AccessLogger(router, &logger, logEventFunc, false, true))
 
 	// 用户中间件：在 context.Next() 之前（即 AccessLogger 调用 Next 后进入此处）
 	// 回写 X-Request-Id 到请求头，模拟 requestid bridge 行为
@@ -688,7 +692,7 @@ func TestAccessLogger_EventIPUsesClientIP(t *testing.T) {
 	logger := logr.Discard()
 
 	router := gin.New()
-	router.Use(AccessLogger(&logger, logEventFunc, false))
+	router.Use(AccessLogger(router, &logger, logEventFunc, false, true))
 	router.GET("/test", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
@@ -716,7 +720,7 @@ func TestAccessLoggerMultiValueHeaders(t *testing.T) {
 	logger := logr.Discard()
 
 	router := gin.New()
-	router.Use(AccessLogger(&logger, logEventFunc, false))
+	router.Use(AccessLogger(router, &logger, logEventFunc, false, true))
 	router.GET("/test", func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
@@ -736,4 +740,105 @@ func TestAccessLoggerMultiValueHeaders(t *testing.T) {
 	assert.Equal(t, "req-first", gotID)
 	assert.Equal(t, "orbit-agent", gotAgent)
 	assert.Equal(t, "application/json", gotContentType)
+}
+
+// errBodyReader 模拟请求体读取失败，用于触发 GenerateRequestBody 的错误路径
+type errBodyReader struct{}
+
+func (r *errBodyReader) Read(p []byte) (int, error) {
+	return 0, errors.New("read failure")
+}
+
+// TestAccessLogger_RequestBodyGenerateFailureKeepsEmptyEventBody 验证 P1-3 调用方修复：
+// 请求体读取失败时 event.ReqBody 必须保持为空，不得把错误内容伪装成请求体写入日志。
+func TestAccessLogger_RequestBodyGenerateFailureKeepsEmptyEventBody(t *testing.T) {
+	var gotReqBody string
+	logEventFunc := func(_ *logr.Logger, event *log.LogEvent) {
+		gotReqBody = event.ReqBody
+	}
+
+	logger := logr.Discard()
+
+	router := gin.New()
+	router.Use(AccessLogger(router, &logger, logEventFunc, true, true))
+	router.POST("/test", func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+
+	req, _ := http.NewRequest(http.MethodPost, "/test", io.NopCloser(&errBodyReader{}))
+	req.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Empty(t, gotReqBody, "event.ReqBody must stay empty when request body generation fails")
+}
+
+// TestAccessLogger_InjectLoggerToggle 验证注入开关语义：injectLogger=true 时
+// 向请求上下文注入 RequestLoggerKey 且为传入的同一 logger 实例；
+// injectLogger=false 时键不存在（回退语义由 GetLoggerFromContext 保证）
+func TestAccessLogger_InjectLoggerToggle(t *testing.T) {
+	discard := logr.Discard()
+
+	check := func(inject bool) (bool, any) {
+		var (
+			exists bool
+			value  any
+		)
+		router := gin.New()
+		router.Use(AccessLogger(router, &discard, func(_ *logr.Logger, _ *log.LogEvent) {}, false, inject))
+		router.GET("/test", func(c *gin.Context) {
+			value, exists = c.Get(com.RequestLoggerKey)
+			c.Status(http.StatusOK)
+		})
+		req, _ := http.NewRequest(http.MethodGet, "/test", nil)
+		router.ServeHTTP(httptest.NewRecorder(), req)
+		return exists, value
+	}
+
+	t.Run("Inject", func(t *testing.T) {
+		exists, value := check(true)
+		assert.True(t, exists, "RequestLoggerKey must be injected when injectLogger is true")
+		if logger, ok := value.(*logr.Logger); assert.True(t, ok, "injected value must be *logr.Logger") {
+			assert.Same(t, &discard, logger, "injected logger must be the same instance passed to AccessLogger")
+		}
+	})
+
+	t.Run("NoInject", func(t *testing.T) {
+		exists, _ := check(false)
+		assert.False(t, exists, "RequestLoggerKey must not be injected when injectLogger is false")
+	})
+}
+
+// TestAccessLogger_RequestBodyBufferNotReturnedWhenRecordDisabled 验证
+// record=false 时的回池门控：框架路径不读取请求体，用户经 GenerateRequestBody/
+// ParseRequestBody 写入的 buffer 不被回池（由 GC 兜底），其内容在请求结束后
+// 保持原样（回池会 Reset 清空）
+func TestAccessLogger_RequestBodyBufferNotReturnedWhenRecordDisabled(t *testing.T) {
+	var captured *bytes.Buffer
+
+	logger := logr.Discard()
+
+	router := gin.New()
+	router.Use(AccessLogger(router, &logger, func(_ *logr.Logger, _ *log.LogEvent) {}, false, false))
+	router.POST("/test", func(c *gin.Context) {
+		// 模拟用户路径：record=false 下用户自行生成请求体并写入上下文键
+		_, err := httptool.GenerateRequestBody(c)
+		assert.NoError(t, err)
+		if v, ok := c.Get(com.RequestBodyBufferKey); ok {
+			if b, ok := v.(*bytes.Buffer); ok {
+				captured = b
+			}
+		}
+		c.Status(http.StatusOK)
+	})
+
+	req, _ := http.NewRequest(http.MethodPost, "/test", strings.NewReader("payload"))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(httptest.NewRecorder(), req)
+
+	if assert.NotNil(t, captured, "user-generated buffer must exist in context") {
+		assert.Equal(t, "payload", captured.String(),
+			"record=false 时用户写入的 buffer 不得回池（回池会 Reset 清空内容）")
+	}
 }

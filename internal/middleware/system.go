@@ -164,8 +164,45 @@ func isOriginAllowed(origin string, allowed []string) bool {
 	})
 }
 
-// 返回一个用于记录访问日志的 Gin 中间件
-func AccessLogger(logger *logr.Logger, logEventFunc com.LogEventFunc, record bool) gin.HandlerFunc {
+// fastClientIP 在转发头不参与解析时直接返回 RemoteAddr 的 host 部分，
+// 跳过 ClientIP 内部的 ParseIP→String 往返（pprof 热点：216ns CPU/op + 1 alloc）。
+// 命中条件（全部满足，任一不满足返回 false，由调用方走 context.ClientIP() 慢路径）：
+//   - engine.TrustedPlatform 为空（平台头路径交给慢路径）
+//   - engine.ForwardedByClientIP 为 true 时，遍历 engine.RemoteIPHeaders，
+//     任一头值非空即视为未命中（头值为空时 gin 的 validateHeader 同样判无效，
+//     本就忽略转发头；为 false 时 gin 直接取 RemoteAddr）
+//   - net.SplitHostPort(RemoteAddr) 无错且 host 不含 ':'（纯 IPv4；IPv6 与
+//     4-in-6 形态走慢路径，避免 IP.String 规范化分歧）
+//
+// 正确性依据：net/http 服务端保证 RemoteAddr 为合法 IP:port，纯 IPv4 host
+// 经 ClientIP 的 ParseIP→String 为恒等变换。engine 经参数传入：gin v1.10.1
+// 的 Context 未公开 engine 访问器（字段私有），且经指针传递可保证配置读取
+// 与慢路径同源、同为请求时刻实时值
+func fastClientIP(engine *gin.Engine, context *gin.Context) (string, bool) {
+	if engine.TrustedPlatform != "" {
+		return "", false
+	}
+	if engine.ForwardedByClientIP {
+		for _, headerName := range engine.RemoteIPHeaders {
+			// 与 gin requestHeader 一致用 Header.Get（大小写不敏感）
+			if context.Request.Header.Get(headerName) != "" {
+				return "", false
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(context.Request.RemoteAddr)
+	if err != nil || strings.Contains(host, ":") {
+		return "", false
+	}
+	return host, true
+}
+
+// 返回一个用于记录访问日志的 Gin 中间件。
+// engine 为所属 gin 引擎（读取 TrustedPlatform/ForwardedByClientIP 等 IP
+// 解析配置）；injectLogger 为 false 时不向请求上下文注入 RequestLoggerKey
+// （GetLoggerFromContext 回退 DefaultLogrLogger），省去 gin 每请求为
+// context.Set 重建 Keys map 的分配，注入语义默认保持不变
+func AccessLogger(engine *gin.Engine, logger *logr.Logger, logEventFunc com.LogEventFunc, record bool, injectLogger bool) gin.HandlerFunc {
 	return func(context *gin.Context) {
 		if middleware.SkipResources(context) {
 			context.Next()
@@ -173,8 +210,10 @@ func AccessLogger(logger *logr.Logger, logEventFunc com.LogEventFunc, record boo
 		}
 
 		// 预先获取需要的值，避免重复获取
-		// 注意: requestID 必须在 context.Next() 之后读取，否则用户中间件（如 requestid bridge）
-		// 通过回写请求头注入的请求 ID 无法被感知（P0-1 缺陷修复）
+		// 注意: requestID 与 clientIP 在 defer 中读取（等价于 context.Next() 之后），
+		// 用户中间件（如 requestid bridge、回写转发头注入客户端 IP 的场景）在
+		// Next() 期间对请求的修改才能被感知；header 是 req.Header 的引用，
+		// Next() 期间用户中间件对请求头的修改对 defer 可见
 		req := context.Request
 		header := req.Header
 		method := req.Method
@@ -183,62 +222,100 @@ func AccessLogger(logger *logr.Logger, logEventFunc com.LogEventFunc, record boo
 		forwardedFor := headerFirstValue(header, com.HttpHeaderForwardedFor)
 		userAgent := headerFirstValue(header, "User-Agent")
 		remoteAddr := req.RemoteAddr
-		// IP 口径与 Recovery 对齐：ClientIP() 经 TrustedProxies 解析转发头，
-		// ForwardedByClientIP=false 时退化为 RemoteAddr 的 IP 部分，行为安全
-		clientIP := context.ClientIP()
+		var clientIP string
 		rawQuery := req.URL.RawQuery
 
-		// 设置请求日志记录器
-		context.Set(com.RequestLoggerKey, logger)
+		// 设置请求日志记录器（可通过 injectLogger 关闭）
+		if injectLogger {
+			context.Set(com.RequestLoggerKey, logger)
+		}
 		start := time.Now()
 
 		// 只在需要时才记录请求体
 		var requestBody []byte
 		if record && httptool.CanRecordContextBody(header) {
-			requestBody, _ = httptool.GenerateRequestBody(context)
+			var err error
+			requestBody, err = httptool.GenerateRequestBody(context)
+			if err != nil {
+				// 读取失败时保持请求体为空，不写假内容
+				requestBody = nil
+			}
 		}
+
+		// 日志逻辑放入 defer：handler panic 时 Next() 之后的直线代码被跳过，
+		// panic 请求将在 access log 流中无记录（P2-4）。中间件链 Recovery→AccessLogger
+		// 下 defer 按 LIFO 展开，本 defer 执行时 Recovery 尚未 recover/write 500，
+		// 故捕获 panic 记录事件（Code 固定 500）后重抛，交还 Recovery 继续兜底，
+		// 原始 panic 传播不中断
+		defer func() {
+			r := recover()
+
+			requestID := headerFirstValue(header, com.HttpHeaderRequestID)
+
+			// clientIP 延后至此计算（与 requestID 读取时机对齐，用户中间件
+			// 回写转发头注入的 IP 才能被感知）；转发头不参与解析时快路径
+			// 跳过 ParseIP→String 往返
+			if ip, ok := fastClientIP(engine, context); ok {
+				clientIP = ip
+			} else {
+				// IP 口径与 Recovery 对齐：ClientIP() 经 TrustedProxies 解析转发头，
+				// ForwardedByClientIP=false 时退化为 RemoteAddr 的 IP 部分，行为安全
+				clientIP = context.ClientIP()
+			}
+
+			// 错误处理优化
+			if errs := context.Errors; len(errs) > 0 {
+				for _, err := range errs {
+					logger.Error(err, "Error occurred")
+				}
+			}
+
+			// 从对象池获取事件对象
+			event := com.LogEventPool.Get()
+			defer com.LogEventPool.Put(event)
+
+			// 一次性设置所有字段
+			event.Message = "http server access log"
+			event.ID = requestID
+			event.IP = clientIP
+			event.EndPoint = remoteAddr
+			event.Path = path
+			event.Method = method
+			if r != nil {
+				// panic 分支：响应尚未写出，读不到实际状态码，固定 500
+				event.Code = http.StatusInternalServerError
+			} else {
+				event.Code = context.Writer.Status()
+			}
+			event.Status = http.StatusText(event.Code)
+			event.Latency = formatDurationMs(time.Since(start).Nanoseconds())
+			event.Agent = userAgent
+			event.ForwardedFor = forwardedFor
+			event.ReqContentType = requestContentType
+			event.ReqQuery = rawQuery
+			event.ReqBody = conver.BytesToString(requestBody)
+
+			logEventFunc(logger, event)
+
+			// 请求体 buffer 回池按 record 门控：框架路径仅在 record 开启时经
+			// GenerateRequestBody 写入该键；record=false 时键上只可能是用户经
+			// ParseRequestBody 写入的 buffer，由 GC 兜底不回池——归还在用缓冲
+			// 存在跨请求别名风险
+			if record {
+				if buffer, exists := context.Get(com.RequestBodyBufferKey); exists {
+					if buf, ok := buffer.(*bytes.Buffer); ok {
+						com.RequestBodyBufferPool.Put(buf)
+					}
+				}
+			}
+
+			// 重抛原始 panic，交还上层 Recovery 兜底（写 500 响应与 recovery 日志）
+			if r != nil {
+				panic(r)
+			}
+		}()
 
 		context.Next()
-
-		// requestID 在 context.Next() 之后读取，以确保用户中间件（如 requestid bridge）
-		// 通过回写请求头注入的请求 ID 可被正确捕获；header 是 req.Header 的引用，
-		// context.Next() 期间用户中间件对请求头的修改在此可见（P0-1 修复）
-		requestID := headerFirstValue(header, com.HttpHeaderRequestID)
-
-		// 错误处理优化
-		if errs := context.Errors; len(errs) > 0 {
-			for _, err := range errs {
-				logger.Error(err, "Error occurred")
-			}
-		}
-
-		// 从对象池获取事件对象
-		event := com.LogEventPool.Get()
-		defer com.LogEventPool.Put(event)
-
-		// 一次性设置所有字段
-		event.Message = "http server access log"
-		event.ID = requestID
-		event.IP = clientIP
-		event.EndPoint = remoteAddr
-		event.Path = path
-		event.Method = method
-		event.Code = context.Writer.Status()
-		event.Status = http.StatusText(event.Code)
-		event.Latency = formatDurationMs(time.Since(start).Nanoseconds())
-		event.Agent = userAgent
-		event.ForwardedFor = forwardedFor
-		event.ReqContentType = requestContentType
-		event.ReqQuery = rawQuery
-		event.ReqBody = conver.BytesToString(requestBody)
-
-		logEventFunc(logger, event)
-
-		if buffer, exists := context.Get(com.RequestBodyBufferKey); exists {
-			if buf, ok := buffer.(*bytes.Buffer); ok {
-				com.RequestBodyBufferPool.Put(buf)
-			}
-		}
 	}
 }
 
