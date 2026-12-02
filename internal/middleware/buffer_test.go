@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/shengyanli1982/orbit/utils/httptool"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -160,4 +161,63 @@ func TestBodyBufferConcurrentSafety(t *testing.T) {
 	for errMsg := range errCh {
 		t.Fatal(errMsg)
 	}
+}
+
+// TestBodyBuffer_GenerateResponseBodyAfterHandlerReturns 验证 P2-5：handler 返回后
+// 中间件 defer 已回收缓冲，此时调用 GenerateResponseBody 必须得到 BufferNotFound
+// 错误，而非读到残留的池化 buffer 指针。
+func TestBodyBuffer_GenerateResponseBodyAfterHandlerReturns(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	router := gin.New()
+	router.Use(BodyBuffer())
+
+	var captured *gin.Context
+	router.GET("/test", func(c *gin.Context) {
+		captured = c
+		c.String(http.StatusOK, "response content")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/test", nil)
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, req)
+	assert.Equal(t, http.StatusOK, resp.Code)
+
+	// handler 返回后（中间件 defer 已执行，缓冲已回池），不得读到池化 buffer 数据
+	body, err := httptool.GenerateResponseBody(captured)
+	assert.ErrorIs(t, err, httptool.ErrorResponseBodyBufferNotFound)
+	assert.Nil(t, body)
+}
+
+// TestBodyBuffer_NoCrossRequestDataLeak 验证 P2-5：缓冲回池后 context 中残留的
+// 旧指针不得在池复用后读到其他请求的响应体（跨请求泄漏窗口）。
+func TestBodyBuffer_NoCrossRequestDataLeak(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	router := gin.New()
+	router.Use(BodyBuffer())
+
+	var firstContext *gin.Context
+	router.GET("/test", func(c *gin.Context) {
+		if firstContext == nil {
+			firstContext = c
+		}
+		c.String(http.StatusOK, "response-"+c.Query("n"))
+	})
+
+	// 两次请求：第二次大概率从池中拿到第一次回收的同一 buffer
+	reqA := httptest.NewRequest(http.MethodGet, "/test?n=A", nil)
+	respA := httptest.NewRecorder()
+	router.ServeHTTP(respA, reqA)
+	assert.Equal(t, http.StatusOK, respA.Code)
+
+	reqB := httptest.NewRequest(http.MethodGet, "/test?n=B", nil)
+	respB := httptest.NewRecorder()
+	router.ServeHTTP(respB, reqB)
+	assert.Equal(t, http.StatusOK, respB.Code)
+
+	// 第一次请求的 context 在 handler 返回后读取响应体：不得串读第二次请求的数据
+	body, err := httptool.GenerateResponseBody(firstContext)
+	assert.ErrorIs(t, err, httptool.ErrorResponseBodyBufferNotFound)
+	assert.Nil(t, body)
 }

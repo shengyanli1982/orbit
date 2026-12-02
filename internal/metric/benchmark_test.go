@@ -107,7 +107,10 @@ func BenchmarkConcurrentRequestsHeavy(b *testing.B) {
 	})
 }
 
-// BenchmarkCacheHitRate 测试缓存命中率对性能的影响
+// BenchmarkCacheHitRate 测试缓存命中率对性能的影响。
+// 测量口径修正: 复用请求消除夹具噪声——原实现循环内 http.NewRequest 每迭代
+// 引入约 3 allocs 的请求构造分配，混入路径匹配/缓存命中的框架成本测量；
+// 修正后本用例数值系统性低于旧口径，仅纵向可比（与 Heavy 用例复用模式对齐）
 func BenchmarkCacheHitRate(b *testing.B) {
 	registry := prometheus.NewRegistry()
 	metrics := NewServerMetrics(registry)
@@ -119,17 +122,24 @@ func BenchmarkCacheHitRate(b *testing.B) {
 		c.String(http.StatusOK, "OK")
 	})
 
+	// 请求对象循环外构造并复用（与上方 Heavy 用例的 requests[i%len(requests)]
+	// 模式一致），单一路径 /test 保持缓存恒命中的基准语义不变
+	requests := []*http.Request{
+		httptest.NewRequest("GET", "/test", nil),
+	}
+
 	// 预热缓存
-	req, _ := http.NewRequest("GET", "/test", nil)
 	resp := httptest.NewRecorder()
-	router.ServeHTTP(resp, req)
+	router.ServeHTTP(resp, requests[0])
 
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
+		i := 0
 		for pb.Next() {
-			req, _ := http.NewRequest("GET", "/test", nil)
+			req := requests[i%len(requests)]
 			resp := httptest.NewRecorder()
 			router.ServeHTTP(resp, req)
+			i++
 		}
 	})
 }

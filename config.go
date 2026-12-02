@@ -71,8 +71,19 @@ func NewConfig() *Config {
 		logger:                &com.DefaultLogrLogger,
 		accessLogEventFunc:    log.DefaultAccessEventFunc,
 		recoveryLogEventFunc:  log.DefaultRecoveryEventFunc,
-		prometheusRegistry:    prometheus.DefaultRegisterer.(*prometheus.Registry),
+		prometheusRegistry:    defaultPrometheusRegistry(),
 	}
+}
+
+// defaultPrometheusRegistry 返回全局默认注册表。
+// DefaultRegisterer 被宿主替换为非 *prometheus.Registry 的自定义 Registerer
+// 实现时，回退为独立新建 Registry，确保 NewConfig 不因硬类型断言 panic；
+// 回退实例与全局注册状态隔离，指标默认行为不受影响。
+func defaultPrometheusRegistry() *prometheus.Registry {
+	if registry, ok := prometheus.DefaultRegisterer.(*prometheus.Registry); ok {
+		return registry
+	}
+	return prometheus.NewRegistry()
 }
 
 // 设置日志记录器

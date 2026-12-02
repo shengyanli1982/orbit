@@ -17,7 +17,9 @@ var ErrorRequestBodyBufferNotFound = errors.New("request body buffer not found")
 // 表示未找到响应体缓冲区的错误
 var ErrorResponseBodyBufferNotFound = errors.New("response body buffer not found")
 
-// 从 gin.Context 中生成响应体
+// GenerateResponseBody 从 gin.Context 中生成响应体。
+// 响应缓冲随 handler 返回回收，仅限 handler 执行期间读取；
+// handler 返回后（缓冲已回池）调用将返回 ErrorResponseBodyBufferNotFound。
 func GenerateResponseBody(context *gin.Context) ([]byte, error) {
 	// 从上下文中获取响应体缓冲区
 	if buffer, ok := context.Get(com.ResponseBodyBufferKey); ok {

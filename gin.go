@@ -137,7 +137,8 @@ func (e *Engine) setupBaseHandlers() {
 	// 注册基本中间件
 	e.ginSvr.Use(mid.Recovery(e.config.logger, e.config.recoveryLogEventFunc, e.opts.recReqBody)) // 恢复中间件
 	// 访问日志中间件：紧随 Recovery 注册，先于用户中间件，保证被用户中间件 Abort 的请求仍产生访问日志
-	e.ginSvr.Use(mid.AccessLogger(e.config.logger, e.config.accessLogEventFunc, e.opts.recReqBody))
+	// injectLogger 默认开启（保持注入现状），可经 DisableRequestLoggerInjection 关闭
+	e.ginSvr.Use(mid.AccessLogger(e.ginSvr, e.config.logger, e.config.accessLogEventFunc, e.opts.recReqBody, !e.opts.disableReqLogger))
 	if e.opts.recRespBody {
 		e.ginSvr.Use(mid.BodyBuffer()) // 响应体缓冲中间件
 	}

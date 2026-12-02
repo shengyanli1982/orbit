@@ -3,6 +3,7 @@ package httptool
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -80,9 +81,11 @@ func CanRecordContextBody(header http.Header) bool {
 		return false
 	}
 
-	// 使用 strings.HasPrefix 进行更快的前缀匹配
+	// 等值匹配：StringFilterFlags 已剥离 charset 参数，等值比较不损失
+	// "application/json; charset=utf-8" 合法场景，同时避免 "application/jsonx"
+	// 之类的前缀伪命中
 	return slices.ContainsFunc(contentTypes, func(ct string) bool {
-		return strings.HasPrefix(contentType, ct)
+		return contentType == ct
 	})
 }
 
@@ -127,7 +130,10 @@ func GenerateRequestBody(context *gin.Context) ([]byte, error) {
 	if err != nil {
 		// 读取失败时重置缓冲区，避免残缺数据被后续调用当作完整请求体
 		reqBodyBuffer.Reset()
-		return []byte("failed to get request body"), err
+		// 请求体重置为空 reader，避免后续 handler 读到部分消耗的残缺 body
+		context.Request.Body = io.NopCloser(bytes.NewReader(nil))
+		// 错误不得伪装成请求体内容
+		return nil, err
 	}
 
 	// 重置请求体以供后续读取
@@ -172,7 +178,8 @@ func ParseRequestBody(context *gin.Context, value any, emptyRequestBodyContent b
 	// 生成请求体（仅在必要时）
 	body, err := GenerateRequestBody(context)
 	if err != nil {
-		return ErrorGenerateBody
+		// 包装原始错误，保留 ErrorGenerateBody 哨兵语义供 errors.Is 判定
+		return fmt.Errorf("%w: %w", ErrorGenerateBody, err)
 	}
 
 	// 如果请求体为空，返回成功

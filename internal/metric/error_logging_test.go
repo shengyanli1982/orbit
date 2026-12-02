@@ -4,9 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-logr/logr"
 	"github.com/go-logr/zapr"
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
@@ -16,6 +19,64 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 )
+
+// capturedInfo 记录单次 Info 调用的消息与键值参数
+type capturedInfo struct {
+	msg           string
+	keysAndValues []any
+}
+
+// captureInfoSink 是捕获 Info 调用参数的 logr.LogSink 测试桩
+type captureInfoSink struct {
+	mu    sync.Mutex
+	infos []capturedInfo
+}
+
+func (s *captureInfoSink) Init(logr.RuntimeInfo) {}
+func (s *captureInfoSink) Enabled(int) bool      { return true }
+func (s *captureInfoSink) Info(_ int, msg string, kv ...any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.infos = append(s.infos, capturedInfo{msg: msg, keysAndValues: slices.Clone(kv)})
+}
+func (s *captureInfoSink) Error(error, string, ...any)    {}
+func (s *captureInfoSink) WithValues(...any) logr.LogSink { return s }
+func (s *captureInfoSink) WithName(string) logr.LogSink   { return s }
+
+// TestErrorLogPrintlnEmitsPairedErrorField 验证 P1-2：Println 必须遵守 logr
+// 键值成对契约——错误详情合并为单个 "error" 字符串字段，Info 收到偶数个 kv，
+// 避免奇数参数触发 zapr DPanic 路径。
+func TestErrorLogPrintlnEmitsPairedErrorField(t *testing.T) {
+	sink := &captureInfoSink{}
+	logger := logr.New(sink)
+	errorLog := NewErrorLog(&logger)
+
+	errorLog.Println("register collector failed:", errors.New("boom"))
+
+	require.Len(t, sink.infos, 1)
+	info := sink.infos[0]
+	assert.Equal(t, "prometheus metric error", info.msg)
+	require.Len(t, info.keysAndValues, 2)
+	assert.Equal(t, "error", info.keysAndValues[0])
+	assert.Equal(t, "register collector failed:boom", info.keysAndValues[1])
+}
+
+// TestErrorLogPrintlnSingleArgument 验证单参数（奇数）场景：
+// promhttp 以 Println(err) 形式上报错误时同样保持 kv 成对。
+func TestErrorLogPrintlnSingleArgument(t *testing.T) {
+	sink := &captureInfoSink{}
+	logger := logr.New(sink)
+	errorLog := NewErrorLog(&logger)
+
+	errorLog.Println(errors.New("gather failed"))
+
+	require.Len(t, sink.infos, 1)
+	info := sink.infos[0]
+	assert.Equal(t, "prometheus metric error", info.msg)
+	require.Len(t, info.keysAndValues, 2)
+	assert.Equal(t, "error", info.keysAndValues[0])
+	assert.Equal(t, "gather failed", info.keysAndValues[1])
+}
 
 // TestServerMetricsHandlerFuncDoesNotLogContextErrors 验证 #8：metric 中间件不承担
 // 错误日志职责——context.Errors 由 AccessLogger 统一记录一次，避免 ReleaseOptions

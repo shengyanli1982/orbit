@@ -90,3 +90,20 @@ func TestGenerateResponseBodyWrongBufferType(t *testing.T) {
 		assert.Nil(t, body)
 	})
 }
+
+// TestGenerateResponseBodyNilBufferValue 验证 P2-5：BodyBuffer 回收缓冲后将 key 置为
+// nil，Get 命中但值为 nil 时不得 panic，返回 ErrorResponseBodyBufferNotFound。
+func TestGenerateResponseBodyNilBufferValue(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	context, _ := gin.CreateTestContext(httptest.NewRecorder())
+
+	t.Run("ResponseBodyBufferNilValue", func(t *testing.T) {
+		// 模拟 BodyBuffer 回收后的 context 状态：key 存在但值为 nil
+		context.Set(com.ResponseBodyBufferKey, nil)
+
+		body, err := GenerateResponseBody(context)
+
+		assert.Equal(t, ErrorResponseBodyBufferNotFound, err)
+		assert.Nil(t, body)
+	})
+}
